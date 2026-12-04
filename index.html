@@ -1,0 +1,1297 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<meta name="mobile-web-app-capable" content="yes">
+<title>OBD Cockpit</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@300;400;500&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#000; --panel:#090b0e; --panel2:#0f1216; --line:#1b2027; --text:#e9edf1; --dim:#7f8994; --faint:#3a414a;
+  --accent:#e30613; --accent-glow:rgba(227,6,19,.5);
+  --ok:#3ddc84; --warn:#ffb020; --bad:#ff3b30; --cool:#4fb3ff; --vac:#5d6d7e;
+  --font:'Barlow',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;
+  --num:'Barlow Condensed','Roboto Condensed','Arial Narrow',sans-serif;
+}
+body[data-profile="ix35"]{ --accent:#16a6ee; --accent-glow:rgba(22,166,238,.45); }
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text);font-family:var(--font);-webkit-tap-highlight-color:transparent}
+body{min-height:100vh;background:radial-gradient(130% 55% at 50% 0%,#111820 0%,#000 62%) fixed;
+  padding:env(safe-area-inset-top) env(safe-area-inset-right) calc(28px + env(safe-area-inset-bottom)) env(safe-area-inset-left)}
+button{font:inherit;color:inherit;cursor:pointer}
+
+/* ---------- header ---------- */
+.top{display:flex;align-items:center;justify-content:space-between;padding:14px 16px 8px}
+.brand{display:flex;align-items:center;gap:9px;font-family:var(--num);font-size:15px;letter-spacing:.22em;text-transform:uppercase;color:var(--dim)}
+.brand b{color:var(--text);font-weight:500}
+.brand i{width:14px;height:14px;border-radius:50%;border:2px solid var(--accent);box-shadow:0 0 10px var(--accent-glow)}
+.status{display:flex;align-items:center;gap:8px;font-family:var(--num);font-size:14px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim)}
+.status .dot{width:9px;height:9px;border-radius:50%;background:#3a4048}
+.status[data-s="live"] .dot{background:var(--ok);box-shadow:0 0 10px var(--ok)}
+.status[data-s="demo"] .dot{background:var(--warn);box-shadow:0 0 10px var(--warn)}
+.status[data-s="busy"] .dot{background:var(--accent);animation:pulse 1s infinite}
+.status[data-s="error"] .dot{background:var(--bad)}
+@keyframes pulse{50%{opacity:.25}}
+
+.seg{display:grid;grid-template-columns:1fr 1fr;margin:2px 16px 10px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:3px}
+.seg button{background:none;border:0;color:var(--dim);padding:8px 6px 9px;border-radius:11px;line-height:1.15}
+.seg button b{display:block;font-family:var(--num);font-size:18px;font-weight:500;letter-spacing:.04em}
+.seg button span{font-size:10.5px;letter-spacing:.08em;text-transform:uppercase}
+.seg button[aria-selected="true"]{background:linear-gradient(#1a1f26,#12161b);color:var(--text);box-shadow:inset 0 -2px 0 var(--accent)}
+
+.actions{display:flex;gap:10px;padding:0 16px}
+.btn{flex:1;appearance:none;border:1px solid var(--line);background:var(--panel2);color:var(--text);font:600 13.5px var(--font);
+  letter-spacing:.1em;text-transform:uppercase;padding:12px;border-radius:12px;min-height:46px;transition:opacity .2s}
+.btn.primary{background:var(--accent);border-color:transparent;box-shadow:0 4px 22px var(--accent-glow)}
+.btn.danger{color:#ff7a70;border-color:#4a1d1a}
+.btn.small{flex:0 0 auto;min-height:36px;padding:8px 14px;font-size:12px}
+.btn:disabled{opacity:.35;pointer-events:none}
+.info{padding:8px 16px 0;font-family:var(--num);font-size:13px;letter-spacing:.05em;color:var(--dim);min-height:24px}
+.banner{margin:8px 16px 0;padding:12px 14px;border-radius:12px;background:#1a1307;border:1px solid #4a3410;color:#ffd08a;font-size:14px;line-height:1.35;display:flex;gap:12px;align-items:center}
+.banner[hidden]{display:none}
+.banner p{margin:0;flex:1}
+
+/* ---------- layout ---------- */
+main{padding:6px 12px 0;max-width:1180px;margin:0 auto}
+.dials{display:grid;grid-template-columns:1fr 1fr;gap:2px}
+.dial svg{display:block;width:100%;height:auto}
+.card{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:16px;padding:14px;margin-top:10px}
+.label{font-size:11px;letter-spacing:.15em;text-transform:uppercase;color:var(--dim)}
+.muted{color:var(--dim);font-size:13px;margin:6px 0}
+.row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.gap{margin-top:12px;justify-content:flex-start}
+
+/* dials */
+.face{fill:url(#faceGrad);stroke:#161a20;stroke-width:1}
+.trk{fill:none;stroke:#191e25;stroke-width:4}
+.rz{fill:none;stroke:rgba(255,59,48,.38);stroke-width:4}
+.va{fill:none;stroke:var(--accent);stroke-width:4.5;stroke-linecap:round;filter:url(#glow)}
+.tk{stroke:#39414b;stroke-width:1}
+.tk.mj{stroke:#aeb7c1;stroke-width:2}
+.tk.rd{stroke:#ff4a3f}
+.lb{fill:#c9d0d8;font-family:var(--num);font-size:12.5px;font-weight:500}
+.lb.rd{fill:#ff5a4f}
+.dv{fill:#fff;font-family:var(--num);font-size:35px;font-weight:400}
+.du,.dt{fill:var(--dim);font-family:var(--font);font-size:8.5px;letter-spacing:.16em;text-transform:uppercase}
+.ndl{stroke:var(--accent);stroke-width:3.2;stroke-linecap:round;filter:url(#glow)}
+.ndc{stroke:#fff;stroke-width:1;stroke-linecap:round;opacity:.9}
+
+/* boost */
+.bhead{display:flex;justify-content:space-between;align-items:flex-end;gap:10px}
+.bsub{font-size:12px;color:var(--dim);margin-top:4px;font-family:var(--num);letter-spacing:.04em}
+.bval{font-family:var(--num);font-size:40px;line-height:.9;white-space:nowrap}
+.bval small{font-size:15px;color:var(--dim);margin-left:4px}
+.btrack{position:relative;height:10px;border-radius:5px;background:#161a20;margin-top:12px;overflow:visible}
+.btrack i{position:absolute;top:0;bottom:0;display:block}
+.bfill{border-radius:5px;background:var(--accent);box-shadow:0 0 12px var(--accent-glow)}
+.bfill.neg{background:var(--vac);box-shadow:none}
+.bzero{width:2px;margin-left:-1px;top:-4px!important;bottom:-4px!important;background:#aeb7c1}
+.bpeak{width:3px;margin-left:-1.5px;top:-5px!important;bottom:-5px!important;background:#fff;opacity:.85;border-radius:2px}
+.bscale{position:relative;height:16px;margin-top:6px;font-family:var(--num);font-size:12px;color:var(--dim)}
+.bscale span{position:absolute;transform:translateX(-50%)}
+
+/* tiles */
+.tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:10px}
+.tile{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:16px;padding:12px 13px;min-height:96px;transition:opacity .3s}
+.tile .v{font-family:var(--num);font-size:34px;line-height:1;margin-top:7px;white-space:nowrap}
+.tile .v small{font-size:14px;color:var(--dim);margin-left:4px}
+.tile .sub{font-size:11px;color:var(--dim);margin-top:6px;min-height:13px}
+.tile .bar{position:relative;height:4px;background:#1a1f26;border-radius:2px;margin-top:9px;overflow:hidden}
+.tile .bar i{position:absolute;top:0;bottom:0;background:var(--accent);border-radius:2px}
+.tile .bar b{position:absolute;left:50%;top:-1px;bottom:-1px;width:1px;background:#8a939d}
+.tile.wide{grid-column:1/-1}
+.tile.na{opacity:.4}
+.tile.warn .v{color:var(--warn)} .tile.warn .bar i{background:var(--warn)}
+.tile.bad .v{color:var(--bad)} .tile.bad .bar i{background:var(--bad)}
+.tile.cool .v{color:var(--cool)} .tile.cool .bar i{background:var(--cool)}
+.consrow{display:flex;align-items:flex-end;gap:18px}
+.consrow>div{flex:1;min-width:0}
+.src{float:right;letter-spacing:.08em;color:var(--faint)}
+
+/* DTCs */
+.mil{font-family:var(--num);font-size:14px;letter-spacing:.08em;color:var(--dim)}
+.mil.on{color:var(--warn)}
+.dtc{display:flex;gap:12px;align-items:baseline;padding:10px 0;border-top:1px solid var(--line)}
+.dtc:first-child{border-top:0}
+.dtc code{font-family:var(--num);font-size:24px;letter-spacing:.04em;min-width:68px}
+.dtc .badge{font-size:10px;letter-spacing:.12em;text-transform:uppercase;padding:2px 7px;border-radius:6px;background:#2a1412;color:#ff8a80;white-space:nowrap}
+.dtc .badge.p{background:#272010;color:#ffcf70}
+.dtc p{margin:0;font-size:13px;color:#c2c9d1;flex:1}
+
+/* log */
+details.log summary{list-style:none;display:flex;justify-content:space-between;align-items:center;cursor:pointer}
+details.log summary::-webkit-details-marker{display:none}
+details.log summary::after{content:'▾';color:var(--dim);margin-left:8px;transition:transform .2s}
+details.log[open] summary::after{transform:rotate(180deg)}
+#logCount{margin-left:auto;font-family:var(--num);color:var(--faint)}
+.chk{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--dim);margin-right:auto}
+pre#logPre{margin:12px 0 0;max-height:46vh;overflow:auto;background:#050608;border:1px solid var(--line);border-radius:10px;padding:10px;
+  font:11.5px/1.45 ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap;word-break:break-all;color:#9aa4ae}
+.l-tx{color:#7fc8ff}.l-rx{color:#c8d1da}.l-warn{color:var(--warn)}.l-err{color:var(--bad)}.l-info{color:#8a949e}
+
+.foot{text-align:center;font-size:11px;color:var(--faint);margin:18px 16px 0;line-height:1.5}
+
+/* modal + toast */
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.72);backdrop-filter:blur(4px);display:flex;align-items:flex-end;justify-content:center;z-index:20;padding:16px}
+.modal[hidden]{display:none}
+.sheet{width:100%;max-width:440px;background:#0f1216;border:1px solid var(--line);border-radius:18px;padding:20px;margin-bottom:env(safe-area-inset-bottom)}
+.sheet h3{margin:0 0 8px;font-weight:600;font-size:18px}
+.sheet p{margin:0 0 8px;color:#c2c9d1;font-size:14px;line-height:1.45}
+.sheet .row{margin-top:16px}
+.toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%) translateY(20px);opacity:0;pointer-events:none;
+  background:#1a1f26;border:1px solid #2a313a;color:var(--text);padding:10px 16px;border-radius:12px;font-size:14px;transition:.25s;z-index:30;max-width:90vw}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+
+/* wider screens / landscape phone in a mount */
+@media (min-width:720px){
+  .tiles{grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+@media (orientation:landscape) and (min-width:640px){
+  .grid{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:14px;align-items:start}
+  .grid .tiles{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (orientation:landscape) and (min-width:1000px){
+  .grid .tiles{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+</style>
+</head>
+<body data-profile="q2">
+
+<!-- shared SVG defs for the dials -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <radialGradient id="faceGrad" cx="50%" cy="45%" r="60%">
+      <stop offset="0%" stop-color="#11161c"/>
+      <stop offset="70%" stop-color="#06080a"/>
+      <stop offset="100%" stop-color="#000"/>
+    </radialGradient>
+    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="2.2" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+</svg>
+
+<header class="top">
+  <div class="brand"><i></i><span><b>OBD</b> Cockpit</span></div>
+  <div class="status" id="status" data-s="off"><span class="dot"></span><span id="statusText">Offline</span></div>
+</header>
+
+<div class="seg" role="tablist" id="profileSwitch"></div>
+
+<div class="actions">
+  <button class="btn primary" id="btnConnect">Connect</button>
+  <button class="btn" id="btnDemo">Demo</button>
+</div>
+<div class="info" id="info"></div>
+<div class="banner" id="banner" hidden><p id="bannerText"></p><span id="bannerActions"></span></div>
+
+<main>
+  <div class="grid">
+    <div class="cluster">
+      <section class="dials">
+        <div class="dial" id="dialRpm"></div>
+        <div class="dial" id="dialSpeed"></div>
+      </section>
+      <section class="card boost" id="boostCard" title="Tap to reset peak">
+        <div class="bhead">
+          <div><div class="label" id="bLabel">Boost</div><div class="bsub" id="bSub">&nbsp;</div></div>
+          <div class="bval"><b id="bVal" style="font-weight:400">—</b><small id="bUnit">bar</small></div>
+        </div>
+        <div class="btrack"><i class="bfill" id="bFill"></i><i class="bzero" id="bZero"></i><i class="bpeak" id="bPeak"></i></div>
+        <div class="bscale" id="bScale"></div>
+      </section>
+    </div>
+    <section class="tiles" id="tiles"></section>
+  </div>
+
+  <section class="card" id="dtcCard">
+    <div class="row"><span class="label">Fault codes</span><span class="mil" id="milState"></span></div>
+    <div id="dtcList"><p class="muted">Connect, then tap Read codes.</p></div>
+    <div class="row gap">
+      <button class="btn small" id="btnReadDtc" disabled>Read codes</button>
+      <button class="btn small danger" id="btnClearDtc" disabled>Clear codes</button>
+    </div>
+  </section>
+
+  <details class="card log" id="logBox">
+    <summary><span class="label">Connection log</span><span id="logCount">0</span></summary>
+    <div class="row gap">
+      <label class="chk"><input type="checkbox" id="verbose"> Log live polling</label>
+      <button class="btn small" id="btnCopyLog">Copy</button>
+      <button class="btn small" id="btnClearLog">Clear</button>
+    </div>
+    <pre id="logPre"></pre>
+  </details>
+
+  <p class="foot">Read-only OBD-II (mode 01/03/07) plus code clearing (mode 04). Consumption and airflow figures are estimates.<br>Don't operate the screen while driving.</p>
+</main>
+
+<div class="modal" id="modal" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <h3 id="modalTitle"></h3>
+    <div id="modalBody"></div>
+    <div class="row">
+      <button class="btn" id="modalCancel">Cancel</button>
+      <button class="btn primary" id="modalOk">OK</button>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+'use strict';
+/* =========================================================================
+   Helpers
+   ========================================================================= */
+const $ = s => document.querySelector(s);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const hex2 = n => (n & 255).toString(16).toUpperCase().padStart(2, '0');
+const num = (v, d = 0) => (v == null || !isFinite(v)) ? '—' : v.toFixed(d);
+const signed = (v, d = 1) => (v == null || !isFinite(v)) ? '—' : (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(d);
+
+/* =========================================================================
+   Car profiles
+   ========================================================================= */
+const PROFILES = {
+  q2: {
+    id: 'q2', name: 'Audi Q2', short: 'Q2', sub: '2017 · 1.4 TFSI', turbo: true,
+    displacement: 1.395, ve: 0.90, idle: 700, redline: 6000, maxRpm: 7000, maxSpeed: 240, tankL: 50,
+    boost: { min: -1, max: 1.5 },
+    // Planned (mode 22, manufacturer-specific): engine oil temp (ECU) and DSG oil temp (TCU).
+    // Add entries like { key:'oilTemp', label:'Oil temp', unit:'°C', header:'7E0', did:'XXXX', f:b=>... }
+    // once the DIDs are confirmed on the car; queryExt() below already handles them.
+    ext: []
+  },
+  ix35: {
+    id: 'ix35', name: 'Hyundai ix35', short: 'ix35', sub: '2015 · 2.4 AWD auto', turbo: false,
+    displacement: 2.359, ve: 0.85, idle: 750, redline: 6500, maxRpm: 7000, maxSpeed: 240, tankL: 58,
+    boost: { min: 0, max: 110 },
+    // Planned (mode 22): automatic transmission fluid temp from the TCU (header 7E1).
+    ext: []
+  }
+};
+let profileId = localStorage.getItem('obd.profile');
+if (!PROFILES[profileId]) profileId = 'q2';
+const P = () => PROFILES[profileId];
+
+/* =========================================================================
+   OBD-II mode 01 PIDs
+   ========================================================================= */
+const PIDS = {
+  '0C': { key: 'rpm',      f: (a, b) => (a * 256 + b) / 4 },
+  '0D': { key: 'speed',    f: a => a },
+  '0B': { key: 'map',      f: a => a },
+  '10': { key: 'maf',      f: (a, b) => (a * 256 + b) / 100 },
+  '11': { key: 'throttle', f: a => a * 100 / 255 },
+  '04': { key: 'load',     f: a => a * 100 / 255 },
+  '05': { key: 'coolant',  f: a => a - 40 },
+  '0F': { key: 'iat',      f: a => a - 40 },
+  '06': { key: 'stft',     f: a => (a - 128) * 100 / 128 },
+  '07': { key: 'ltft',     f: a => (a - 128) * 100 / 128 },
+  '42': { key: 'volts',    f: (a, b) => (a * 256 + b) / 1000 },
+  '2F': { key: 'fuel',     f: a => a * 100 / 255 },
+  '33': { key: 'baro',     f: a => a },
+};
+const FAST = ['0C', '0D', '0B', '10', '11', '04'];           // every cycle
+const SLOW = ['05', '06', '0F', '07', '42', '2F', '06', '33']; // one per cycle, round-robin (STFT twice)
+
+/* =========================================================================
+   Log
+   ========================================================================= */
+const logPre = $('#logPre'), logBox = $('#logBox'), logCount = $('#logCount');
+const ui = { verbose: false };
+const logLines = [];
+const MAXLOG = 800;
+function log(kind, msg) {
+  const d = new Date();
+  const ts = d.toTimeString().slice(0, 8) + '.' + String(d.getMilliseconds()).padStart(3, '0');
+  const sym = { tx: '→', rx: '←', info: '·', warn: '!', err: '✖' }[kind] || '·';
+  const line = `${ts} ${sym} ${msg}`;
+  logLines.push(line);
+  const span = document.createElement('span');
+  span.className = 'l-' + kind;
+  span.textContent = line + '\n';
+  logPre.appendChild(span);
+  if (logLines.length > MAXLOG) { logLines.shift(); logPre.firstChild.remove(); }
+  if (logBox.open) logPre.scrollTop = logPre.scrollHeight;
+  logCount.textContent = logLines.length;
+  if (kind === 'err') console.error(msg);
+}
+const fmtRaw = t => (t || '').split(/[\r\n]+/).map(s => s.trim()).filter(Boolean).join(' ⏎ ') || '(empty)';
+
+/* =========================================================================
+   ELM327 response parsing
+   ========================================================================= */
+function cleanLines(raw) {
+  return (raw || '').split(/[\r\n]+/)
+    .map(s => s.replace(/\s+/g, '').toUpperCase())
+    .filter(s => s && !s.startsWith('SEARCHING') && !s.startsWith('BUSINIT') && s !== 'OK');
+}
+function parse01(raw, pid) {
+  const prefix = '41' + pid;
+  for (let l of cleanLines(raw)) {
+    l = l.replace(/^[0-9A-F]:/, '');
+    if (l.startsWith(prefix) && /^[0-9A-F]+$/.test(l) && l.length >= 6 && l.length % 2 === 0) {
+      return l.slice(4).match(/../g).map(h => parseInt(h, 16));
+    }
+  }
+  return null;
+}
+function parseSupported(raw, base) {
+  let ok = false;
+  const prefix = '41' + hex2(base);
+  for (const l of cleanLines(raw)) {
+    if (!l.startsWith(prefix) || l.length < 12 || !/^[0-9A-F]+$/.test(l)) continue;
+    const bits = parseInt(l.slice(4, 12), 16);
+    for (let i = 0; i < 32; i++) if ((bits >>> (31 - i)) & 1) state.supported.add(hex2(base + i + 1));
+    ok = true;
+  }
+  return ok;
+}
+function decodeDtc(h) {
+  const b0 = parseInt(h.slice(0, 2), 16);
+  return 'PCBU'[b0 >> 6] + ((b0 >> 4) & 3) + (b0 & 15).toString(16).toUpperCase() + h.slice(2, 4);
+}
+// Handles single-frame lines, multi-ECU replies and ISO-TP multi-frame ("0:…", "1:…") with headers off.
+function parseDtcs(raw, mode) {
+  const resp = hex2(0x40 + mode);
+  const msgs = [];
+  for (const l of cleanLines(raw)) {
+    if (/^[0-9A-F]{3}$/.test(l)) continue;                       // multi-frame byte count
+    const m = l.match(/^([0-9A-F]):([0-9A-F]*)$/);
+    if (m) { if (m[1] === '0' || !msgs.length) msgs.push(m[2]); else msgs[msgs.length - 1] += m[2]; continue; }
+    if (/^[0-9A-F]+$/.test(l)) msgs.push(l);
+  }
+  const codes = [];
+  for (const m of msgs) {
+    if (!m.startsWith(resp)) continue;
+    let d = m.slice(2);
+    if (state.isCAN) { const n = parseInt(d.slice(0, 2), 16) || 0; d = d.slice(2, 2 + n * 4); }
+    for (let i = 0; i + 4 <= d.length; i += 4) {
+      const h = d.slice(i, i + 4);
+      if (h !== '0000') codes.push(decodeDtc(h));
+    }
+  }
+  return [...new Set(codes)];
+}
+
+/* =========================================================================
+   BLE transport (OBDLink CX and generic BLE ELM327 clones)
+   ========================================================================= */
+const SERVICE_IDS = [0xfff0, 0xffe0, 0x18f0, 'e7810a71-73ae-499d-8c15-faa9aef0c3f2'];
+const shortUuid = u => { const m = /^0000([0-9a-f]{4})-0000-1000-8000-00805f9b34fb$/i.exec(u); return m ? m[1] : u.slice(0, 8) + '…'; };
+const propStr = c => ['read', 'write', 'writeWithoutResponse', 'notify', 'indicate']
+  .filter(p => c.properties[p]).map(p => ({ read: 'R', write: 'W', writeWithoutResponse: 'w', notify: 'N', indicate: 'I' })[p]).join('');
+
+async function findElmChars(server) {
+  const svcIds = SERVICE_IDS.map(u => BluetoothUUID.getService(u));
+  const rank = u => { const i = svcIds.indexOf(u); return i < 0 ? 99 : i; };
+  let services = [];
+  try { services = await server.getPrimaryServices(); }
+  catch (e) { log('warn', 'getPrimaryServices: ' + e.message); }
+  if (!services.length) {
+    for (const u of svcIds) { try { services.push(await server.getPrimaryService(u)); } catch { /* not present */ } }
+  }
+  services.sort((a, b) => rank(a.uuid) - rank(b.uuid));
+  log('info', 'Services: ' + (services.map(s => shortUuid(s.uuid)).join(', ') || 'none'));
+  const canNotify = c => c && (c.properties.notify || c.properties.indicate);
+  const canWrite = c => c && (c.properties.write || c.properties.writeWithoutResponse);
+  for (const svc of services) {
+    let chars = [];
+    try { chars = await svc.getCharacteristics(); } catch (e) { log('warn', `  ${shortUuid(svc.uuid)}: ${e.message}`); continue; }
+    log('info', `  ${shortUuid(svc.uuid)}: ` + chars.map(c => `${shortUuid(c.uuid)}[${propStr(c)}]`).join(' '));
+    const byId = id => chars.find(c => c.uuid === BluetoothUUID.getCharacteristic(id));
+    let notify, write;
+    if (svc.uuid === svcIds[0]) { notify = byId(0xfff1); write = byId(0xfff2); }   // OBDLink CX
+    if (!canNotify(notify)) notify = chars.find(c => c.properties.notify) || chars.find(c => c.properties.indicate);
+    if (!canWrite(write)) write = chars.find(c => c !== notify && canWrite(c)) || chars.find(canWrite);
+    if (notify && write) return { svc, notify, write };
+  }
+  throw new Error('No notify + write characteristic found. Is this an OBD adapter?');
+}
+
+class ElmBle {
+  constructor() {
+    this.buf = ''; this.pending = null; this.chain = Promise.resolve();
+    this.dec = new TextDecoder(); this.enc = new TextEncoder();
+    this.stale = false; this.onDisconnect = null; this.kind = 'ble';
+  }
+  async open(device) {
+    this.device = device;
+    this._dis = () => { log('warn', 'BLE link dropped'); this.onDisconnect && this.onDisconnect(); };
+    device.addEventListener('gattserverdisconnected', this._dis);
+    log('info', `Connecting GATT to "${device.name || 'unnamed device'}"…`);
+    const server = await device.gatt.connect();
+    const { svc, notify, write } = await findElmChars(server);
+    this.wc = write; this.nc = notify;
+    this.noResp = !!write.properties.writeWithoutResponse;
+    this._val = e => this.onData(e.target.value);
+    notify.addEventListener('characteristicvaluechanged', this._val);
+    await notify.startNotifications();
+    log('info', `Using service ${shortUuid(svc.uuid)} · notify ${shortUuid(notify.uuid)} · write ${shortUuid(write.uuid)}${this.noResp ? ' (without response)' : ''}`);
+  }
+  onData(dv) {
+    this.buf += this.dec.decode(dv, { stream: true });
+    let i;
+    while ((i = this.buf.indexOf('>')) >= 0) {
+      const text = this.buf.slice(0, i);
+      this.buf = this.buf.slice(i + 1);
+      if (this.pending) {
+        const p = this.pending; this.pending = null; clearTimeout(p.timer); p.resolve(text);
+      } else {
+        this.stale = false;
+        if (text.trim()) log('warn', 'Late reply discarded: ' + fmtRaw(text));
+      }
+    }
+  }
+  async writeStr(s) {
+    const b = this.enc.encode(s);
+    for (let i = 0; i < b.length; i += 20) {
+      const c = b.slice(i, i + 20);
+      if (this.noResp) await this.wc.writeValueWithoutResponse(c);
+      else if (this.wc.writeValueWithResponse) await this.wc.writeValueWithResponse(c);
+      else await this.wc.writeValue(c);
+    }
+  }
+  // Serialised: one command in flight; resolves with the text before the '>' prompt, or null on timeout.
+  send(cmd, { timeout = 2000, quiet = false } = {}) {
+    const job = async () => {
+      if (this.stale) {           // previous command timed out; give its prompt a moment to arrive
+        const t0 = performance.now();
+        while (this.stale && performance.now() - t0 < 500) await sleep(20);
+        this.stale = false;
+      }
+      this.buf = '';
+      const logIt = !quiet || ui.verbose;
+      if (logIt) log('tx', cmd);
+      const p = new Promise(resolve => {
+        const entry = { resolve };
+        entry.timer = setTimeout(() => {
+          if (this.pending === entry) { this.pending = null; this.stale = true; resolve(null); }
+        }, timeout);
+        this.pending = entry;
+      });
+      try { await this.writeStr(cmd + '\r'); }
+      catch (e) {
+        if (this.pending) { clearTimeout(this.pending.timer); this.pending = null; }
+        log('err', `Write "${cmd}" failed: ${e.message}`);
+        throw e;
+      }
+      const r = await p;
+      stats.cmds++;
+      if (logIt) r == null ? log('warn', `${cmd}: timeout after ${timeout} ms`) : log('rx', fmtRaw(r));
+      return r;
+    };
+    const res = this.chain.then(job, job);
+    this.chain = res.catch(() => {});
+    return res;
+  }
+  async close() {
+    try {
+      this.device && this.device.removeEventListener('gattserverdisconnected', this._dis);
+      if (this.nc) {
+        this.nc.removeEventListener('characteristicvaluechanged', this._val);
+        await this.nc.stopNotifications().catch(() => {});
+      }
+      if (this.device && this.device.gatt.connected) this.device.gatt.disconnect();
+    } catch { /* ignore */ }
+  }
+}
+
+/* =========================================================================
+   Demo transport: answers like a real ELM327 so every parser path is exercised
+   ========================================================================= */
+class DemoSim {
+  constructor() {
+    this.t0 = performance.now() / 1000; this.last = this.t0;
+    Object.assign(this, { speed: 0, rpm: 800, pedal: 0, map: 33, maf: 3, load: 22, ect: 46, iat: 23,
+      stft: 0, ltft: 2.3, volts: 14.2, fuel: 64 });
+  }
+  step() {
+    const now = performance.now() / 1000;
+    let dt = now - this.last; if (dt < 0.02) return; dt = Math.min(dt, 0.5); this.last = now;
+    const p = P();
+    const t = (now - this.t0) % 66;
+    const KF = [[0, 0], [6, 0], [19, 92], [31, 100], [39, 55], [45, 58], [53, 122], [62, 0], [66, 0]];
+    let tgt = 0;
+    for (let i = 0; i < KF.length - 1; i++) {
+      const [a, va] = KF[i], [b, vb] = KF[i + 1];
+      if (t >= a && t < b) { const u = (t - a) / (b - a); tgt = va + (vb - va) * u * u * (3 - 2 * u); break; }
+    }
+    if (tgt > 10) tgt += Math.sin(now * 0.7) * 1.5;
+    const diff = tgt - this.speed;
+    this.speed = Math.max(0, this.speed + diff * Math.min(1, dt * 1.6));
+    this.pedal = diff < -1.5 ? 0 : clamp(diff * 7 + this.speed * 0.22 + 3, 0, 100);
+    if (tgt < 0.5 && this.speed < 1) { this.pedal = 0; this.speed = 0; }
+    const ratios = p.turbo ? [0, 112, 66, 44, 33, 26, 21, 18] : [0, 100, 58, 38, 29, 23, 19];
+    let g = 1;
+    for (let i = ratios.length - 1; i >= 1; i--) if (this.speed * ratios[i] >= 1150 + this.pedal * 22) { g = i; break; }
+    let rpmT = Math.max(p.idle, this.speed * ratios[g]);
+    if (this.speed < 15 && this.pedal > 0) rpmT = Math.max(rpmT, p.idle + this.pedal * 22);
+    this.rpm += (rpmT - this.rpm) * Math.min(1, dt * 6) + (Math.random() - 0.5) * 12;
+    let mapT = 28 + this.pedal * 0.72;
+    if (p.turbo && this.pedal > 35) mapT = 100 + (this.pedal - 35) / 65 * 115 * clamp((this.rpm - 1400) / 1400, 0, 1);
+    if (this.pedal === 0 && this.speed > 5) mapT = 22;
+    this.map += (mapT - this.map) * Math.min(1, dt * (p.turbo ? 2.6 : 8));
+    this.load = clamp(this.map / 101 * 92 - 4, 0, 100);
+    this.iat = 23 + (p.turbo ? Math.max(0, this.map - 100) * 0.06 : 0);
+    this.maf = this.map * p.displacement * p.ve * this.rpm / 120 * 1000 / (287.05 * (this.iat + 273.15));
+    this.ect += (90 - this.ect) * dt * 0.02;
+    this.stft = Math.sin(now * 1.3) * 2.5 + (Math.random() - 0.5) * 1.5;
+    this.ltft = p.turbo ? -1.6 : 2.3;
+    this.volts = 14.15 + Math.sin(now * 0.3) * 0.1;
+    this.fuel = Math.max(0, this.fuel - this.maf * dt / 14.7 / 745 / p.tankL * 100);
+  }
+}
+class DemoElm {
+  constructor() {
+    this.kind = 'demo';
+    this.sim = new DemoSim();
+    this.forProfile = profileId;
+    this.sup = new Set([...Object.keys(PIDS), '01']);
+    if (P().turbo) this.sup.delete('2F');   // many VAG ECUs don't report fuel level via mode 01
+    this.stored = P().turbo ? ['P0299'] : ['P0171'];
+    this.pending = P().turbo ? ['P2015'] : ['P0420'];
+  }
+  async open() {}
+  async close() {}
+  bitmap(base) {
+    let n = 0;
+    for (let i = 1; i <= 32; i++) {
+      const pid = base + i;
+      const has = i === 32 ? [...this.sup].some(p => parseInt(p, 16) > pid) : this.sup.has(hex2(pid));
+      if (has) n |= (1 << (32 - i));
+    }
+    return (n >>> 0).toString(16).toUpperCase().padStart(8, '0');
+  }
+  enc(codes) {
+    return codes.map(c => {
+      const b0 = ('PCBU'.indexOf(c[0]) << 6) | (parseInt(c[1], 16) << 4) | parseInt(c[2], 16);
+      return hex2(b0) + c.slice(3, 5);
+    }).join('');
+  }
+  bytes(pid) {
+    const s = this.sim; s.step();
+    const w = v => { v = clamp(Math.round(v), 0, 65535); return [v >> 8, v & 255]; };
+    const b = v => [clamp(Math.round(v), 0, 255)];
+    switch (pid) {
+      case '0C': return w(s.rpm * 4);
+      case '0D': return b(s.speed);
+      case '0B': return b(s.map);
+      case '10': return w(s.maf * 100);
+      case '11': return b((14 + s.pedal * 0.72) * 2.55);
+      case '04': return b(s.load * 2.55);
+      case '05': return b(s.ect + 40);
+      case '0F': return b(s.iat + 40);
+      case '06': return b(s.stft * 1.28 + 128);
+      case '07': return b(s.ltft * 1.28 + 128);
+      case '42': return w(s.volts * 1000);
+      case '2F': return b(s.fuel * 2.55);
+      case '33': return [101];
+      case '01': return [(this.stored.length ? 0x80 : 0) | this.stored.length, 0x07, 0x65, 0x00];
+    }
+    return null;
+  }
+  reply(c) {
+    if (c === 'ATZ' || c === 'ATI') return '\r\rELM327 v1.4b\r\r';
+    if (c === 'STI') return 'STN-DEMO v1.0\r\r';
+    if (c === 'ATDP') return 'AUTO, ISO 15765-4 (CAN 11/500)\r\r';
+    if (c === 'ATRV') return this.sim.volts.toFixed(1) + 'V\r\r';
+    if (c.startsWith('AT')) return 'OK\r\r';
+    if (c === '03') return '43' + hex2(this.stored.length) + this.enc(this.stored) + '\r\r';
+    if (c === '07') return '47' + hex2(this.pending.length) + this.enc(this.pending) + '\r\r';
+    if (c === '04') { this.stored = []; this.pending = []; return '44\r\r'; }
+    const m = /^01([0-9A-F]{2})\d?$/.exec(c);
+    if (m) {
+      const pid = m[1];
+      if (pid === '00' || pid === '20' || pid === '40') return '41' + pid + this.bitmap(parseInt(pid, 16)) + '\r\r';
+      if (!this.sup.has(pid)) return 'NO DATA\r\r';
+      const by = this.bytes(pid);
+      return by ? '41' + pid + by.map(hex2).join('') + '\r\r' : 'NO DATA\r\r';
+    }
+    return '?\r\r';
+  }
+  send(cmd, { quiet = false } = {}) {
+    return (async () => {
+      const logIt = !quiet || ui.verbose;
+      if (logIt) log('tx', cmd);
+      await sleep(cmd.startsWith('AT') ? 12 : 18 + Math.random() * 16);
+      const r = this.reply(cmd.toUpperCase().replace(/\s/g, ''));
+      stats.cmds++;
+      if (logIt) log('rx', fmtRaw(r));
+      return r;
+    })();
+  }
+}
+
+/* =========================================================================
+   Session state
+   ========================================================================= */
+const state = {
+  mode: 'off', t: null, device: null, supported: new Set(), polling: false, loopDone: null,
+  useCount: false, isCAN: true, protocol: '', adapter: '', errStreak: 0, voltSrc: '', fast: [], slow: [],
+  tpsMin: Infinity,
+};
+const stats = { cmds: 0, since: performance.now(), rate: 0 };
+let V = {};
+const fuel = { last: 0, ema: null, tripL: 0, tripKm: 0, src: '', cut: false };
+let peakBoost = null;
+
+/* =========================================================================
+   UI: status, banner, toast, modal
+   ========================================================================= */
+const statusEl = $('#status'), statusText = $('#statusText');
+function setMode(mode, text) {
+  state.mode = mode;
+  const s = { off: 'off', busy: 'busy', live: 'live', demo: 'demo', waiting: 'error' }[mode];
+  statusEl.dataset.s = s;
+  statusText.textContent = text || { off: 'Offline', busy: 'Connecting…', live: 'Live', demo: 'Demo', waiting: 'No ECU' }[mode];
+  updateButtons();
+}
+function updateButtons() {
+  const kind = state.t ? state.t.kind : null;
+  const bc = $('#btnConnect'), bd = $('#btnDemo');
+  bc.textContent = kind === 'ble' ? 'Disconnect' : 'Connect';
+  bc.disabled = kind === 'demo' || (state.mode === 'busy' && !kind);
+  bc.classList.toggle('primary', kind !== 'ble');
+  bd.textContent = kind === 'demo' ? 'Stop demo' : 'Demo';
+  bd.disabled = kind === 'ble' || (state.mode === 'busy' && kind !== 'demo');
+  const live = state.mode === 'live' || state.mode === 'demo';
+  $('#btnReadDtc').disabled = !live;
+  $('#btnClearDtc').disabled = !live;
+}
+function showBanner(text, actions = []) {
+  $('#bannerText').textContent = text;
+  const a = $('#bannerActions'); a.innerHTML = '';
+  for (const { label, fn } of actions) {
+    const b = document.createElement('button');
+    b.className = 'btn small'; b.textContent = label; b.onclick = fn; a.appendChild(b);
+  }
+  $('#banner').hidden = false;
+}
+const hideBanner = () => { $('#banner').hidden = true; };
+let toastTimer;
+function toast(msg) {
+  const t = $('#toast'); t.textContent = msg; t.classList.add('show');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 3200);
+}
+function confirmModal({ title, body, ok = 'OK', danger = false }) {
+  return new Promise(resolve => {
+    $('#modalTitle').textContent = title;
+    $('#modalBody').innerHTML = body;
+    const okb = $('#modalOk'), cb = $('#modalCancel'), m = $('#modal');
+    okb.textContent = ok;
+    okb.style.background = danger ? 'var(--bad)' : '';
+    m.hidden = false;
+    const done = v => { m.hidden = true; okb.onclick = cb.onclick = m.onclick = null; resolve(v); };
+    okb.onclick = () => done(true);
+    cb.onclick = () => done(false);
+    m.onclick = e => { if (e.target === m) done(false); };
+  });
+}
+function updateInfo() {
+  if (!state.t) { $('#info').textContent = ''; return; }
+  const parts = [];
+  if (state.adapter) parts.push(state.adapter);
+  if (state.protocol) parts.push(state.protocol);
+  if (state.supported.size) parts.push(`${state.supported.size} PIDs`);
+  if (state.polling) parts.push(`${stats.rate.toFixed(1)} req/s`);
+  $('#info').textContent = parts.join(' · ');
+}
+
+/* =========================================================================
+   Profile switcher
+   ========================================================================= */
+function renderProfileSwitch() {
+  const el = $('#profileSwitch'); el.innerHTML = '';
+  for (const p of Object.values(PROFILES)) {
+    const b = document.createElement('button');
+    b.setAttribute('role', 'tab');
+    b.setAttribute('aria-selected', String(p.id === profileId));
+    b.innerHTML = `<b>${p.name}</b><span>${p.sub}</span>`;
+    b.onclick = () => selectProfile(p.id);
+    el.appendChild(b);
+  }
+}
+async function selectProfile(id) {
+  if (id === profileId) return;
+  profileId = id;
+  localStorage.setItem('obd.profile', id);
+  document.body.dataset.profile = id;
+  renderProfileSwitch();
+  buildDials();
+  setupBoost();
+  peakBoost = null;
+  renderAllTiles();
+  log('info', `Profile: ${P().name} ${P().sub}`);
+  if (state.t && state.t.kind === 'demo') { await stopSession(); startDemo(); }
+}
+
+/* =========================================================================
+   Dials (SVG, Virtual-Cockpit style)
+   ========================================================================= */
+const A0 = -135, SWEEP = 270;
+function polar(r, deg) { const a = deg * Math.PI / 180; return [100 + r * Math.sin(a), 100 - r * Math.cos(a)]; }
+function arcD(r, a0, a1) {
+  if (a1 - a0 < 0.05) return '';
+  const [x0, y0] = polar(r, a0), [x1, y1] = polar(r, a1);
+  return `M${x0.toFixed(2)} ${y0.toFixed(2)}A${r} ${r} 0 ${a1 - a0 > 180 ? 1 : 0} 1 ${x1.toFixed(2)} ${y1.toFixed(2)}`;
+}
+function buildDial(el, o) {
+  const ang = v => A0 + SWEEP * clamp(v / o.max, 0, 1);
+  let ticks = '', labels = '';
+  const n = Math.round(o.max / o.minor);
+  for (let k = 0; k <= n; k++) {
+    const v = k * o.minor;
+    const major = Math.abs(v / o.major - Math.round(v / o.major)) < 1e-6;
+    const red = o.red != null && v >= o.red;
+    const [x0, y0] = polar(major ? 72 : 79, ang(v)), [x1, y1] = polar(86, ang(v));
+    ticks += `<line x1="${x0.toFixed(2)}" y1="${y0.toFixed(2)}" x2="${x1.toFixed(2)}" y2="${y1.toFixed(2)}" class="tk${major ? ' mj' : ''}${red ? ' rd' : ''}"/>`;
+    if (major && Math.abs(v / o.labelEvery - Math.round(v / o.labelEvery)) < 1e-6) {
+      const [lx, ly] = polar(61, ang(v));
+      labels += `<text x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="middle" dominant-baseline="central" class="lb${red ? ' rd' : ''}">${o.fmt(v)}</text>`;
+    }
+  }
+  const [nx0, ny0] = polar(44, 0), [nx1, ny1] = polar(91, 0);
+  el.innerHTML = `<svg viewBox="0 0 200 200" role="img" aria-label="${o.title}">
+    <circle cx="100" cy="100" r="98" class="face"/>
+    <path d="${arcD(92, A0, A0 + SWEEP)}" class="trk"/>
+    ${o.red != null ? `<path d="${arcD(92, ang(o.red), A0 + SWEEP)}" class="rz"/>` : ''}
+    <path class="va" d=""/>
+    ${ticks}${labels}
+    <g class="needle"><line x1="${nx0}" y1="${ny0}" x2="${nx1}" y2="${ny1}" class="ndl"/><line x1="${nx0}" y1="${ny0 - 2}" x2="${nx1}" y2="${ny1 + 3}" class="ndc"/></g>
+    <text x="100" y="74" text-anchor="middle" class="dt">${o.title}</text>
+    <text x="100" y="104" text-anchor="middle" dominant-baseline="central" class="dv">—</text>
+    <text x="100" y="130" text-anchor="middle" class="du">${o.unit}</text>
+  </svg>`;
+  return { o, ang, va: el.querySelector('.va'), needle: el.querySelector('.needle'), dv: el.querySelector('.dv'), lastTxt: null };
+}
+function setDial(d, smooth, actual) {
+  const a = d.ang(smooth || 0);
+  d.va.setAttribute('d', arcD(92, A0, a));
+  d.needle.setAttribute('transform', `rotate(${a.toFixed(2)} 100 100)`);
+  const txt = actual == null ? '—' : d.o.text(actual);
+  if (txt !== d.lastTxt) { d.dv.textContent = txt; d.lastTxt = txt; }
+}
+let dRpm, dSpd;
+function buildDials() {
+  const p = P();
+  dRpm = buildDial($('#dialRpm'), { title: 'rpm', unit: '× 1000 / min', max: p.maxRpm, minor: 250, major: 1000, labelEvery: 1000,
+    red: p.redline, fmt: v => v / 1000, text: v => String(Math.round(v / 10) * 10) });
+  dSpd = buildDial($('#dialSpeed'), { title: 'speed', unit: 'km/h', max: p.maxSpeed, minor: 10, major: 20, labelEvery: 40,
+    fmt: v => v, text: v => String(Math.round(v)) });
+}
+
+/* =========================================================================
+   Boost / manifold bar
+   ========================================================================= */
+function setupBoost() {
+  const p = P();
+  $('#bLabel').textContent = p.turbo ? 'Boost' : 'Manifold pressure';
+  $('#bUnit').textContent = p.turbo ? 'bar' : 'kPa';
+  $('#bPeak').style.display = p.turbo ? '' : 'none';
+  const { min, max } = p.boost;
+  const pct = v => (v - min) / (max - min) * 100;
+  $('#bZero').style.left = pct(p.turbo ? 0 : min) + '%';
+  $('#bZero').style.display = p.turbo ? '' : 'none';
+  const marks = p.turbo ? [-1, -0.5, 0, 0.5, 1, 1.5] : [0, 20, 40, 60, 80, 100];
+  $('#bScale').innerHTML = marks.map(m => {
+    const l = clamp(pct(m), 3, 97);
+    const t = p.turbo ? (m > 0 ? '+' : m < 0 ? '−' : '') + Math.abs(m).toFixed(1) : m;
+    return `<span style="left:${l}%">${t}</span>`;
+  }).join('');
+  renderBoost(true);
+}
+const baro = () => V.baro != null ? V.baro : 101.3;
+let bDisp = null;
+function renderBoost(force, k = 1) {
+  const p = P(), { min, max } = p.boost;
+  const pct = v => clamp((v - min) / (max - min), 0, 1) * 100;
+  const fill = $('#bFill');
+  if (V.map == null) {
+    bDisp = null;
+    fill.style.width = '0';
+    $('#bVal').textContent = '—';
+    $('#bSub').textContent = state.t && state.supported.size && !state.supported.has('0B') ? 'MAP (010B) not supported by ECU' : ' ';
+    $('#bPeak').style.left = pct(0) + '%';
+    return;
+  }
+  const raw = p.turbo ? (V.map - baro()) / 100 : V.map;
+  bDisp = bDisp == null || force ? raw : bDisp + (raw - bDisp) * k;
+  const z = pct(p.turbo ? 0 : min), v = pct(bDisp);
+  fill.style.left = Math.min(z, v) + '%';
+  fill.style.width = Math.abs(v - z) + '%';
+  fill.classList.toggle('neg', p.turbo && bDisp < 0);
+  const estB = V.baro == null ? ' (est.)' : '';
+  if (p.turbo) {
+    if (peakBoost == null || raw > peakBoost) peakBoost = raw;
+    $('#bPeak').style.left = pct(peakBoost) + '%';
+    $('#bVal').textContent = signed(raw, 2);
+    $('#bSub').textContent = `MAP ${num(V.map)} kPa · baro ${num(baro())}${estB} · peak ${signed(peakBoost, 2)} bar`;
+  } else {
+    const vac = baro() - V.map;
+    $('#bVal').textContent = num(V.map);
+    $('#bSub').textContent = `Vacuum ${num(Math.max(0, vac))} kPa (${signed(-vac / 100, 2)} bar) · baro ${num(baro())}${estB}`;
+  }
+}
+$('#boostCard').onclick = () => { peakBoost = null; if (P().turbo) toast('Boost peak reset'); };
+
+/* =========================================================================
+   Tiles
+   ========================================================================= */
+const trimLevel = v => Math.abs(v) > 20 ? 'bad' : Math.abs(v) > 10 ? 'warn' : '';
+const TILES = [
+  { key: 'coolant', label: 'Coolant', unit: '°C', pids: ['05'], dec: 0, bar: [40, 130],
+    level: v => v < 60 ? 'cool' : v >= 110 ? 'bad' : v >= 104 ? 'warn' : '', sub: v => v < 60 ? 'Warming up' : '' },
+  { key: 'iat', label: 'Intake air', unit: '°C', pids: ['0F'], dec: 0, bar: [-20, 80], level: v => v >= 60 ? 'warn' : '' },
+  { key: 'throttle', label: 'Throttle', unit: '%', pids: ['11'], dec: 0, bar: [0, 100] },
+  { key: 'load', label: 'Engine load', unit: '%', pids: ['04'], dec: 0, bar: [0, 100] },
+  { key: 'volts', label: 'Battery', unit: 'V', pids: ['42', 'RV'], dec: 1, bar: [10, 16],
+    level: v => v < 11.8 || v > 15.2 ? 'bad' : v < 12.2 ? 'warn' : '', sub: () => state.voltSrc },
+  { key: 'fuel', label: 'Fuel level', unit: '%', pids: ['2F'], dec: 0, bar: [0, 100],
+    level: v => v < 12 ? 'warn' : '', sub: v => `≈ ${Math.round(v / 100 * P().tankL)} L of ~${P().tankL} L` },
+  { key: 'stft', label: 'Short-term trim', unit: '%', pids: ['06'], dec: 1, center: 25, signed: true, level: trimLevel },
+  { key: 'ltft', label: 'Long-term trim', unit: '%', pids: ['07'], dec: 1, center: 25, signed: true, level: trimLevel },
+];
+const tileEls = {};
+function buildTiles() {
+  const root = $('#tiles'); root.innerHTML = '';
+  for (const t of TILES) {
+    const el = document.createElement('div');
+    el.className = 'tile';
+    el.innerHTML = `<div class="label">${t.label}</div><div class="v"><span>—</span><small>${t.unit}</small></div>
+      <div class="bar">${t.center ? '<b></b>' : ''}<i></i></div><div class="sub"></div>`;
+    root.appendChild(el);
+    tileEls[t.key] = { t, el, v: el.querySelector('.v span'), bar: el.querySelector('.bar i'), sub: el.querySelector('.sub') };
+  }
+  const c = document.createElement('div');
+  c.className = 'tile wide';
+  c.id = 't-cons';
+  c.innerHTML = `<div class="label">Fuel consumption <span class="src" id="consSrc"></span></div>
+    <div class="consrow">
+      <div><div class="v"><span id="consNow">—</span><small id="consUnit">L/100km</small></div><div class="sub" id="consNowSub">Instant</div></div>
+      <div><div class="v"><span id="consAvg">—</span><small>L/100km</small></div><div class="sub" id="tripSub">Trip average</div></div>
+      <button class="btn small" id="btnTripReset">Reset</button>
+    </div>`;
+  root.appendChild(c);
+  $('#btnTripReset').onclick = () => { fuel.tripL = 0; fuel.tripKm = 0; renderFuel(); toast('Trip average reset'); };
+}
+function tileSupported(t) {
+  if (!state.t || !state.supported.size) return true;
+  return t.pids.some(p => p === 'RV' || state.supported.has(p));
+}
+function renderTile(key) {
+  const x = tileEls[key]; if (!x) return;
+  const { t, el } = x, v = V[key];
+  const sup = tileSupported(t);
+  el.classList.toggle('na', !sup);
+  if (!sup) { x.v.textContent = '—'; x.bar.style.width = '0'; x.sub.textContent = 'Not supported by ECU'; el.className = 'tile na'; return; }
+  if (v == null) { x.v.textContent = '—'; x.bar.style.width = '0'; x.sub.textContent = ''; el.className = 'tile'; return; }
+  x.v.textContent = t.signed ? signed(v, t.dec) : num(v, t.dec);
+  if (t.center) {
+    const r = clamp(v / t.center, -1, 1) * 50;
+    x.bar.style.left = (r < 0 ? 50 + r : 50) + '%';
+    x.bar.style.width = Math.abs(r) + '%';
+  } else {
+    const [a, b] = t.bar;
+    x.bar.style.left = '0';
+    x.bar.style.width = clamp((v - a) / (b - a), 0, 1) * 100 + '%';
+  }
+  el.className = 'tile ' + (t.level ? t.level(v) : '');
+  x.sub.textContent = t.sub ? t.sub(v) : '';
+}
+function renderAllTiles() { for (const k in tileEls) renderTile(k); renderFuel(); }
+
+/* =========================================================================
+   Fuel consumption estimate
+   ========================================================================= */
+function updateFuel() {
+  const p = P(), now = performance.now();
+  let maf = null;
+  if (V.maf != null) { maf = V.maf; fuel.src = 'MAF'; }
+  else if (V.map != null && V.rpm != null) {   // speed-density fallback
+    const iatK = (V.iat != null ? V.iat : 25) + 273.15;
+    maf = V.map * p.displacement * p.ve * V.rpm / 120 * 1000 / (287.05 * iatK);
+    fuel.src = 'MAP est.';
+  }
+  if (maf == null || V.rpm == null) { fuel.last = 0; return; }
+  if (V.throttle != null) state.tpsMin = Math.min(state.tpsMin, V.throttle);
+  // Overrun: throttle closed, engine above idle, rolling → injectors usually cut.
+  fuel.cut = V.throttle != null && V.throttle <= state.tpsMin + 1.5 && V.rpm > 1300 && (V.speed || 0) > 15;
+  const lph = V.rpm < 300 || fuel.cut ? 0 : maf * 3600 / (14.7 * 745);  // petrol: AFR 14.7, 745 g/L
+  if (fuel.last) {
+    const dt = (now - fuel.last) / 1000;
+    if (dt > 0 && dt < 5) { fuel.tripL += lph * dt / 3600; fuel.tripKm += (V.speed || 0) * dt / 3600; }
+  }
+  fuel.last = now;
+  fuel.ema = fuel.ema == null ? lph : fuel.ema + (lph - fuel.ema) * 0.35;
+  renderFuel();
+}
+function renderFuel() {
+  const nowEl = $('#consNow'); if (!nowEl) return;
+  const unitEl = $('#consUnit'), sub = $('#consNowSub');
+  $('#consSrc').textContent = fuel.src;
+  if (fuel.ema == null || V.rpm == null) {
+    nowEl.textContent = '—'; unitEl.textContent = 'L/100km'; sub.textContent = 'Instant';
+  } else if ((V.speed || 0) >= 5) {
+    nowEl.textContent = Math.min(99.9, fuel.ema / V.speed * 100).toFixed(1);
+    unitEl.textContent = 'L/100km';
+    sub.textContent = fuel.cut ? 'Instant · fuel cut' : 'Instant';
+  } else {
+    nowEl.textContent = fuel.ema.toFixed(1); unitEl.textContent = 'L/h'; sub.textContent = 'Instant · stationary';
+  }
+  $('#consAvg').textContent = fuel.tripKm > 0.2 ? (fuel.tripL / fuel.tripKm * 100).toFixed(1) : '—';
+  $('#tripSub').textContent = `Trip · ${fuel.tripKm.toFixed(1)} km · ${fuel.tripL.toFixed(2)} L`;
+}
+
+/* =========================================================================
+   Values
+   ========================================================================= */
+function setVal(key, v) {
+  V[key] = v;
+  if (tileEls[key]) renderTile(key);
+}
+function resetValues() {
+  V = {}; fuel.ema = null; fuel.last = 0; fuel.src = ''; bDisp = null; peakBoost = null; state.tpsMin = Infinity;
+  renderAllTiles(); renderBoost(true);
+}
+
+/* =========================================================================
+   Connection flow
+   ========================================================================= */
+async function connectBle() {
+  if (!navigator.bluetooth) {
+    showBanner('Web Bluetooth isn\'t available here. Use Chrome on Android over HTTPS (e.g. GitHub Pages). Demo mode still works.');
+    return;
+  }
+  let device;
+  try {
+    device = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: SERVICE_IDS });
+  } catch (e) {
+    if (e.name !== 'NotFoundError') { log('err', 'requestDevice: ' + e.message); showBanner('Bluetooth error: ' + e.message); }
+    return;
+  }
+  state.device = device;
+  openDevice(device);
+}
+async function openDevice(device) {
+  hideBanner();
+  setMode('busy', 'Connecting…');
+  const t = new ElmBle();
+  t.onDisconnect = () => { if (state.t === t) handleDrop(); };
+  try {
+    await t.open(device);
+  } catch (e) {
+    log('err', 'Connect failed: ' + e.message);
+    await t.close();
+    setMode('off');
+    showBanner(`Couldn't connect: ${e.message}. Check the adapter is plugged in and not connected to another app.`,
+      [{ label: 'Retry', fn: () => openDevice(device) }]);
+    return;
+  }
+  state.t = t;
+  startSession();
+}
+function startDemo() {
+  hideBanner();
+  log('info', `Demo mode (${P().name})`);
+  state.t = new DemoElm();
+  startSession();
+}
+async function startSession() {
+  const t = state.t;
+  hideBanner();
+  setMode('busy', 'Initializing…');
+  try {
+    await initElm(t);
+  } catch (e) {
+    if (state.t !== t) return;
+    log('err', 'Init failed: ' + e.message);
+    setMode('waiting');
+    showBanner(e.ecu
+      ? 'Adapter is connected but the car isn\'t answering. Switch the ignition on (or start the engine), then retry.'
+      : 'Adapter init failed: ' + e.message,
+      [{ label: 'Retry', fn: () => startSession() }]);
+    return;
+  }
+  if (state.t !== t) return;
+  setMode(t.kind === 'demo' ? 'demo' : 'live');
+  renderAllTiles();
+  renderBoost(true);
+  acquireWake();
+  pollLoop(t);
+}
+async function initElm(t) {
+  const s = (c, o) => t.send(c, o);
+  state.supported = new Set();
+  updateInfo();
+  await s('ATZ', { timeout: 5000 });
+  await sleep(t.kind === 'demo' ? 50 : 600);
+  for (const c of ['ATE0', 'ATL0', 'ATS0', 'ATH0']) {
+    if (state.t !== t) throw new Error('cancelled');
+    let r = await s(c);
+    if (r == null) r = await s(c);
+  }
+  const firstLine = r => (r || '').split(/[\r\n]+/).map(x => x.trim()).filter(Boolean)[0] || '';
+  const ati = firstLine(await s('ATI'));
+  const sti = firstLine(await s('STI'));
+  state.adapter = sti && sti !== '?' ? sti : ati;
+  await s('ATSP0');
+  setMode('busy', 'Talking to ECU…');
+  const r0 = await s('0100', { timeout: 15000 });
+  if (!parseSupported(r0, 0x00)) {
+    const err = new Error('No response to 0100: ' + (cleanLines(r0).join(' ') || 'timeout'));
+    err.ecu = true; throw err;
+  }
+  if (state.supported.has('20')) parseSupported(await s('0120', { timeout: 4000 }), 0x20);
+  if (state.supported.has('40')) parseSupported(await s('0140', { timeout: 4000 }), 0x40);
+  log('info', 'Supported PIDs: ' + [...state.supported].sort().join(' '));
+  const dp = (await s('ATDP')) || '';
+  state.protocol = fmtRaw(dp).replace(/^AUTO,\s*/i, '');
+  state.isCAN = /15765|CAN/i.test(dp);
+  // Ask for "1 response" (e.g. 010C1) so CAN replies return immediately instead of waiting for the timeout.
+  state.useCount = false;
+  if (state.isCAN && state.supported.has('0C')) {
+    if (parse01(await s('010C1'), '0C')) state.useCount = true;
+  }
+  log('info', `Protocol: ${state.protocol} · CAN ${state.isCAN ? 'yes' : 'no'} · response-count suffix ${state.useCount ? 'on' : 'off'}`);
+  state.fast = FAST.filter(p => state.supported.has(p));
+  state.slow = SLOW.filter(p => state.supported.has(p));
+  if (!state.supported.has('42')) { state.slow.push('RV'); state.voltSrc = 'Adapter (ATRV)'; }
+  else state.voltSrc = 'ECU (0142)';
+  if (!state.supported.has('33')) log('info', 'Baro (0133) not supported: using 101.3 kPa');
+  const missing = Object.keys(PIDS).filter(p => !state.supported.has(p));
+  if (missing.length) log('info', 'Skipping unsupported: ' + missing.join(' '));
+  stats.cmds = 0; stats.since = performance.now();
+  updateInfo();
+}
+async function poll(t, pid) {
+  if (pid === 'RV') {
+    const r = await t.send('ATRV', { quiet: true });
+    const v = parseFloat((r || '').replace(/[^0-9.]/g, ''));
+    if (isFinite(v)) setVal('volts', v);
+    return;
+  }
+  const r = await t.send('01' + pid + (state.useCount ? '1' : ''), { quiet: true, timeout: 1500 });
+  const b = r != null && parse01(r, pid);
+  if (!b) {
+    state.errStreak++;
+    if (r && r.includes('?') && state.useCount) { state.useCount = false; log('warn', 'Adapter rejected response-count suffix; disabled'); }
+    return;
+  }
+  state.errStreak = 0;
+  const d = PIDS[pid];
+  setVal(d.key, d.f(...b));
+}
+// Mode 22 (manufacturer-specific) reader, ready for profile.ext entries.
+async function queryExt(t, def) {
+  await t.send('ATSH' + def.header, { quiet: true });
+  const r = await t.send('22' + def.did, { quiet: true, timeout: 1500 });
+  await t.send('ATSH7DF', { quiet: true });   // back to the OBD functional address (11-bit CAN)
+  const pre = '62' + def.did.toUpperCase();
+  const msg = cleanLines(r).map(l => l.replace(/^[0-9A-F]:/, '')).join('');
+  const i = msg.indexOf(pre);
+  if (i < 0) return;
+  const bytes = msg.slice(i + pre.length).match(/../g).map(h => parseInt(h, 16));
+  setVal(def.key, def.f(bytes));
+}
+async function pollLoop(t) {
+  let done; state.loopDone = new Promise(r => done = r);
+  state.polling = true;
+  state.errStreak = 0;
+  try {
+    for (const pid of [...state.slow, ...state.fast]) { if (!state.polling || state.t !== t) break; await poll(t, pid); }
+    let i = 0;
+    const ext = P().ext || [];
+    while (state.polling && state.t === t) {
+      for (const pid of state.fast) { if (!state.polling) break; await poll(t, pid); }
+      if (state.slow.length) await poll(t, state.slow[i % state.slow.length]);
+      if (ext.length && i % 10 === 0) await queryExt(t, ext[(i / 10) % ext.length]);
+      i++;
+      updateFuel();
+      if (state.errStreak > 12) {
+        if (state.mode !== 'waiting') { setMode('waiting', 'No ECU response'); log('warn', 'ECU stopped answering (ignition off?)'); }
+        await sleep(800);
+      } else if (state.mode === 'waiting') {
+        setMode(t.kind === 'demo' ? 'demo' : 'live');
+        log('info', 'ECU answering again');
+      }
+      if (!state.fast.length && !state.slow.length) await sleep(500);
+    }
+  } catch (e) {
+    log('err', 'Polling stopped: ' + e.message);
+  } finally {
+    state.polling = false;
+    done();
+  }
+}
+async function stopSession() {
+  const t = state.t;
+  state.polling = false;
+  if (state.loopDone) await Promise.race([state.loopDone, sleep(2500)]);
+  state.t = null;
+  if (t) await t.close();
+  state.supported = new Set(); state.adapter = ''; state.protocol = '';
+  releaseWake();
+  resetValues();
+  setMode('off');
+  updateInfo();
+  if (t) log('info', t.kind === 'demo' ? 'Demo stopped' : 'Disconnected');
+}
+function handleDrop() {
+  state.polling = false;
+  state.t = null;
+  releaseWake();
+  resetValues();
+  setMode('off');
+  updateInfo();
+  showBanner('Connection to the adapter was lost.', [{ label: 'Reconnect', fn: () => state.device && openDevice(state.device) }]);
+}
+
+/* =========================================================================
+   Fault codes
+   ========================================================================= */
+const DTC_TEXT = {
+  P0011: 'Camshaft position A timing over-advanced (bank 1)', P0016: 'Crankshaft/camshaft position correlation (bank 1, sensor A)',
+  P0101: 'Mass air flow circuit range/performance', P0102: 'Mass air flow circuit low', P0106: 'MAP/baro circuit range/performance',
+  P0113: 'Intake air temperature circuit high', P0117: 'Coolant temperature circuit low', P0118: 'Coolant temperature circuit high',
+  P0121: 'Throttle position sensor A range/performance', P0128: 'Coolant thermostat below regulating temperature',
+  P0130: 'O2 sensor circuit (bank 1, sensor 1)', P0171: 'System too lean (bank 1)', P0172: 'System too rich (bank 1)',
+  P0234: 'Turbo/supercharger overboost', P0299: 'Turbo/supercharger underboost', P0300: 'Random/multiple cylinder misfire',
+  P0301: 'Cylinder 1 misfire', P0302: 'Cylinder 2 misfire', P0303: 'Cylinder 3 misfire', P0304: 'Cylinder 4 misfire',
+  P0325: 'Knock sensor 1 circuit (bank 1)', P0335: 'Crankshaft position sensor A circuit', P0340: 'Camshaft position sensor A circuit (bank 1)',
+  P0420: 'Catalyst efficiency below threshold (bank 1)', P0440: 'EVAP system', P0442: 'EVAP system small leak',
+  P0455: 'EVAP system large leak', P0456: 'EVAP system very small leak', P0500: 'Vehicle speed sensor A',
+  P0505: 'Idle air control system', P0562: 'System voltage low', P0563: 'System voltage high',
+  P0700: 'Transmission control system (MIL request)', P2015: 'Intake manifold runner position sensor range/performance (bank 1)',
+  P2096: 'Post-catalyst fuel trim too lean (bank 1)', P2187: 'System too lean at idle (bank 1)',
+};
+function dtcText(c) {
+  if (DTC_TEXT[c]) return DTC_TEXT[c];
+  const sys = { P: 'Powertrain', C: 'Chassis', B: 'Body', U: 'Network' }[c[0]];
+  return `${sys} · ${c[1] === '0' || c[1] === '2' ? 'generic' : 'manufacturer-specific'} code`;
+}
+async function readDtcs() {
+  const t = state.t; if (!t) return;
+  const list = $('#dtcList');
+  $('#btnReadDtc').disabled = $('#btnClearDtc').disabled = true;
+  list.innerHTML = '<p class="muted">Reading…</p>';
+  try {
+    const b = parse01(await t.send('0101', { timeout: 4000 }), '01');
+    const r3 = await t.send('03', { timeout: 6000 });
+    const r7 = await t.send('07', { timeout: 6000 });
+    const mil = $('#milState');
+    if (b) {
+      const on = !!(b[0] & 0x80);
+      mil.textContent = `MIL ${on ? 'ON' : 'off'} · ${b[0] & 0x7f} confirmed`;
+      mil.classList.toggle('on', on);
+    } else { mil.textContent = ''; }
+    if (r3 == null && r7 == null) { list.innerHTML = '<p class="muted">No reply from the ECU.</p>'; return; }
+    const stored = parseDtcs(r3, 3), pending = parseDtcs(r7, 7).filter(c => !stored.includes(c));
+    if (!stored.length && !pending.length) { list.innerHTML = '<p class="muted">No stored or pending codes.</p>'; return; }
+    list.innerHTML = '';
+    const add = (c, kind) => {
+      const d = document.createElement('div'); d.className = 'dtc';
+      d.innerHTML = `<code></code><p></p><span class="badge ${kind === 'pending' ? 'p' : ''}">${kind}</span>`;
+      d.querySelector('code').textContent = c;
+      d.querySelector('p').textContent = dtcText(c);
+      list.appendChild(d);
+    };
+    stored.forEach(c => add(c, 'stored'));
+    pending.forEach(c => add(c, 'pending'));
+    log('info', `DTCs stored: ${stored.join(' ') || 'none'} · pending: ${pending.join(' ') || 'none'}`);
+  } finally { updateButtons(); }
+}
+async function clearDtcs() {
+  const t = state.t; if (!t) return;
+  const ok = await confirmModal({
+    title: 'Clear fault codes?',
+    body: `<p>This sends OBD mode 04: it erases stored and pending codes and freeze-frame data, and turns off the check-engine light.</p>
+      <p>It also resets the readiness monitors, so the car may fail an emissions check until it has been driven for a while. If the fault is still there, the code will come back.</p>
+      <p>Do this with the <b>engine off and ignition on</b>.</p>`,
+    ok: 'Clear codes', danger: true
+  });
+  if (!ok || state.t !== t) return;
+  const L = cleanLines(await t.send('04', { timeout: 6000 }));
+  if (L.some(l => l.startsWith('44'))) { toast('Fault codes cleared'); log('info', 'Mode 04: codes cleared'); }
+  else if (L.some(l => l.startsWith('7F04'))) { toast('ECU refused: switch engine off, ignition on'); log('warn', 'Mode 04 rejected: ' + L.join(' ')); }
+  else { toast('Clear not confirmed: ' + (L.join(' ') || 'no reply')); log('warn', 'Mode 04 reply: ' + (L.join(' ') || 'none')); }
+  await readDtcs();
+}
+
+/* =========================================================================
+   Screen wake lock
+   ========================================================================= */
+let wakeLock = null;
+async function acquireWake() {
+  if (!('wakeLock' in navigator) || wakeLock) return;
+  try {
+    wakeLock = await navigator.wakeLock.request('screen');
+    wakeLock.addEventListener('release', () => { wakeLock = null; });
+    log('info', 'Screen wake lock on');
+  } catch (e) { log('warn', 'Wake lock: ' + e.message); }
+}
+function releaseWake() { if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; } }
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && state.t && state.polling) acquireWake();
+});
+
+/* =========================================================================
+   Render loop
+   ========================================================================= */
+const disp = { rpm: 0, speed: 0 };
+let lastFrame = performance.now();
+function frame(now) {
+  const dt = Math.min(0.1, (now - lastFrame) / 1000); lastFrame = now;
+  const k = 1 - Math.exp(-dt * 12);
+  disp.rpm += ((V.rpm || 0) - disp.rpm) * k;
+  disp.speed += ((V.speed || 0) - disp.speed) * k;
+  setDial(dRpm, disp.rpm, V.rpm);
+  setDial(dSpd, disp.speed, V.speed);
+  if (V.map != null) renderBoost(false, k);
+  if (now - stats.since > 1000) {
+    stats.rate = stats.cmds / ((now - stats.since) / 1000); stats.cmds = 0; stats.since = now;
+    updateInfo();
+  }
+  requestAnimationFrame(frame);
+}
+
+/* =========================================================================
+   Wire up
+   ========================================================================= */
+$('#btnConnect').onclick = () => (state.t && state.t.kind === 'ble') ? stopSession() : connectBle();
+$('#btnDemo').onclick = () => (state.t && state.t.kind === 'demo') ? stopSession() : startDemo();
+$('#btnReadDtc').onclick = readDtcs;
+$('#btnClearDtc').onclick = clearDtcs;
+$('#verbose').onchange = e => { ui.verbose = e.target.checked; };
+$('#btnCopyLog').onclick = async () => {
+  try { await navigator.clipboard.writeText(logLines.join('\n')); toast('Log copied'); }
+  catch { toast('Copy failed'); }
+};
+$('#btnClearLog').onclick = () => { logLines.length = 0; logPre.textContent = ''; logCount.textContent = '0'; };
+logBox.addEventListener('toggle', () => { if (logBox.open) logPre.scrollTop = logPre.scrollHeight; });
+
+document.body.dataset.profile = profileId;
+renderProfileSwitch();
+buildDials();
+buildTiles();
+setupBoost();
+renderAllTiles();
+setMode('off');
+requestAnimationFrame(frame);
+log('info', `OBD Cockpit ready · profile ${P().name} ${P().sub}`);
+if (!navigator.bluetooth) {
+  showBanner('Web Bluetooth isn\'t available in this browser. Use Chrome on Android over HTTPS. Demo mode still works.');
+  log('warn', 'navigator.bluetooth missing');
+} else if (navigator.bluetooth.getAvailability) {
+  navigator.bluetooth.getAvailability().then(a => { if (!a) showBanner('Bluetooth looks switched off on this device.'); });
+}
+</script>
+</body>
+</html>
