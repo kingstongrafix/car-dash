@@ -133,6 +133,8 @@ pre#logPre{margin:12px 0 0;max-height:46vh;overflow:auto;background:#050608;bord
   font:11.5px/1.45 ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap;word-break:break-all;color:#9aa4ae}
 .l-tx{color:#7fc8ff}.l-rx{color:#c8d1da}.l-warn{color:var(--warn)}.l-err{color:var(--bad)}.l-info{color:#8a949e}
 
+.ver{font-size:12px;letter-spacing:.08em;color:var(--dim);text-transform:none;margin-left:2px}
+
 /* recording + trips */
 .rec{font-family:var(--num);font-size:12px;letter-spacing:.12em;color:var(--bad);margin-right:12px}
 .rec::before{content:'';display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--bad);margin-right:5px;vertical-align:1px;animation:pulse 1.4s infinite}
@@ -192,7 +194,7 @@ pre#logPre{margin:12px 0 0;max-height:46vh;overflow:auto;background:#050608;bord
 </svg>
 
 <header class="top">
-  <div class="brand"><i></i><span><b>OBD</b> Cockpit</span></div>
+  <div class="brand"><i></i><span><b>OBD</b> Cockpit</span><span class="ver" id="appVer"></span></div>
   <div style="display:flex;align-items:center"><span class="rec" id="recDot" hidden>REC</span>
   <div class="status" id="status" data-s="off"><span class="dot"></span><span id="statusText">Offline</span></div></div>
 </header>
@@ -271,6 +273,9 @@ pre#logPre{margin:12px 0 0;max-height:46vh;overflow:auto;background:#050608;bord
 
 <script>
 'use strict';
+// Bump on every release (also tag the commit vX.Y in git).
+const APP_VERSION = '1.2';
+
 /* =========================================================================
    Helpers
    ========================================================================= */
@@ -1319,7 +1324,7 @@ function recStart() {
   if (rec.trip || !state.t) return;
   const p = P();
   rec.trip = {
-    id: Date.now(), profile: p.id, car: `${p.name} ${p.sub}`, demo: state.t.kind === 'demo',
+    id: Date.now(), app: APP_VERSION, profile: p.id, car: `${p.name} ${p.sub}`, demo: state.t.kind === 'demo',
     start: Date.now(), end: Date.now(), adapter: state.adapter, protocol: state.protocol,
     samples: 0, distKm: 0, fuelL: 0, fuelSrc: '', maxSpeed: null, maxRpm: null, peakBoost: null, minMap: null,
     maxCoolant: null, maxIat: null, minVolts: null, maxVolts: null, dtcs: null,
@@ -1557,7 +1562,23 @@ renderAllTiles();
 setMode('off');
 renderTrips();
 requestAnimationFrame(frame);
-log('info', `OBD Cockpit ready · profile ${P().name} ${P().sub}`);
+$('#appVer').textContent = 'v' + APP_VERSION;
+log('info', `OBD Cockpit v${APP_VERSION} ready · profile ${P().name} ${P().sub}`);
+// Compare with the version currently published; offer a reload if this copy is stale.
+async function checkForUpdate() {
+  if (location.protocol !== 'https:' && location.hostname !== 'localhost') return;
+  try {
+    const html = await (await fetch(location.pathname, { cache: 'no-store' })).text();
+    const m = /const APP_VERSION = '([^']+)'/.exec(html);
+    if (m && m[1] !== APP_VERSION) {
+      log('info', `Newer version v${m[1]} is published (running v${APP_VERSION})`);
+      if (!state.t) showBanner(`Version ${m[1]} is available (you have ${APP_VERSION}).`, [{ label: 'Reload', fn: () => location.reload() }]);
+      else toast(`v${m[1]} available: reload after this drive`);
+    }
+  } catch { /* offline: ignore */ }
+}
+checkForUpdate();
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && !state.t) checkForUpdate(); });
 if (!navigator.bluetooth) {
   showBanner('Web Bluetooth isn\'t available in this browser. Use Chrome on Android over HTTPS. Demo mode still works.');
   log('warn', 'navigator.bluetooth missing');
