@@ -133,6 +133,21 @@ pre#logPre{margin:12px 0 0;max-height:46vh;overflow:auto;background:#050608;bord
   font:11.5px/1.45 ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap;word-break:break-all;color:#9aa4ae}
 .l-tx{color:#7fc8ff}.l-rx{color:#c8d1da}.l-warn{color:var(--warn)}.l-err{color:var(--bad)}.l-info{color:#8a949e}
 
+/* recording + trips */
+.rec{font-family:var(--num);font-size:12px;letter-spacing:.12em;color:var(--bad);margin-right:12px}
+.rec::before{content:'';display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--bad);margin-right:5px;vertical-align:1px;animation:pulse 1.4s infinite}
+.rec[hidden]{display:none}
+.trip{padding:12px 0;border-top:1px solid var(--line)}
+.trip:first-child{border-top:0}
+.trip .th{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.trip .tt{font-weight:600;font-size:14px}
+.trip .tm{font-size:12px;color:var(--dim);white-space:nowrap}
+.trip .ts{display:flex;flex-wrap:wrap;gap:3px 14px;margin-top:6px;font-family:var(--num);font-size:14.5px;color:var(--dim)}
+.trip .ts b{font-weight:500;color:var(--text)}
+.trip .ta{display:flex;gap:8px;margin-top:9px}
+.tag{font-size:10px;letter-spacing:.12em;text-transform:uppercase;padding:2px 7px;border-radius:6px;background:#1a1f26;color:var(--dim);margin-left:6px;font-weight:500;vertical-align:1px}
+.tag.live{background:#2a1412;color:#ff8a80}
+
 .foot{text-align:center;font-size:11px;color:var(--faint);margin:18px 16px 0;line-height:1.5}
 
 /* modal + toast */
@@ -178,7 +193,8 @@ pre#logPre{margin:12px 0 0;max-height:46vh;overflow:auto;background:#050608;bord
 
 <header class="top">
   <div class="brand"><i></i><span><b>OBD</b> Cockpit</span></div>
-  <div class="status" id="status" data-s="off"><span class="dot"></span><span id="statusText">Offline</span></div>
+  <div style="display:flex;align-items:center"><span class="rec" id="recDot" hidden>REC</span>
+  <div class="status" id="status" data-s="off"><span class="dot"></span><span id="statusText">Offline</span></div></div>
 </header>
 
 <div class="seg" role="tablist" id="profileSwitch"></div>
@@ -218,6 +234,16 @@ pre#logPre{margin:12px 0 0;max-height:46vh;overflow:auto;background:#050608;bord
     </div>
   </section>
 
+  <section class="card" id="tripsCard">
+    <div class="row"><span class="label">Trip history</span><span class="mil" id="tripTotals"></span></div>
+    <div id="tripList"><p class="muted">Loading…</p></div>
+    <div class="row gap">
+      <button class="btn small" id="btnExportAll">Export all (CSV)</button>
+      <button class="btn small danger" id="btnDeleteAll">Delete all</button>
+      <span class="mil" id="storeInfo" style="margin-left:auto;font-size:12px"></span>
+    </div>
+  </section>
+
   <details class="card log" id="logBox">
     <summary><span class="label">Connection log</span><span id="logCount">0</span></summary>
     <div class="row gap">
@@ -228,7 +254,7 @@ pre#logPre{margin:12px 0 0;max-height:46vh;overflow:auto;background:#050608;bord
     <pre id="logPre"></pre>
   </details>
 
-  <p class="foot">Read-only OBD-II (mode 01/03/07) plus code clearing (mode 04). Consumption and airflow figures are estimates.<br>Don't operate the screen while driving.</p>
+  <p class="foot">Read-only OBD-II (mode 01/03/07) plus code clearing (mode 04). Consumption and airflow figures are estimates.<br>Trips are recorded once a second while connected and stored only on this phone.<br>Don't operate the screen while driving.</p>
 </main>
 
 <div class="modal" id="modal" hidden>
@@ -920,16 +946,21 @@ function updateFuel() {
     maf = V.map * p.displacement * p.ve * V.rpm / 120 * 1000 / (287.05 * iatK);
     fuel.src = 'MAP est.';
   }
-  if (maf == null || V.rpm == null) { fuel.last = 0; return; }
+  if (maf == null || V.rpm == null) { fuel.last = 0; fuel.lph = null; return; }
   if (V.throttle != null) state.tpsMin = Math.min(state.tpsMin, V.throttle);
   // Overrun: throttle closed, engine above idle, rolling → injectors usually cut.
   fuel.cut = V.throttle != null && V.throttle <= state.tpsMin + 1.5 && V.rpm > 1300 && (V.speed || 0) > 15;
   const lph = V.rpm < 300 || fuel.cut ? 0 : maf * 3600 / (14.7 * 745);  // petrol: AFR 14.7, 745 g/L
   if (fuel.last) {
     const dt = (now - fuel.last) / 1000;
-    if (dt > 0 && dt < 5) { fuel.tripL += lph * dt / 3600; fuel.tripKm += (V.speed || 0) * dt / 3600; }
+    if (dt > 0 && dt < 5) {
+      const dL = lph * dt / 3600, dKm = (V.speed || 0) * dt / 3600;
+      fuel.tripL += dL; fuel.tripKm += dKm;
+      if (rec.trip && state.mode !== 'waiting') { rec.trip.fuelL += dL; rec.trip.distKm += dKm; }
+    }
   }
   fuel.last = now;
+  fuel.lph = lph;
   fuel.ema = fuel.ema == null ? lph : fuel.ema + (lph - fuel.ema) * 0.35;
   renderFuel();
 }
@@ -958,7 +989,7 @@ function setVal(key, v) {
   if (tileEls[key]) renderTile(key);
 }
 function resetValues() {
-  V = {}; fuel.ema = null; fuel.last = 0; fuel.src = ''; bDisp = null; peakBoost = null; state.tpsMin = Infinity;
+  V = {}; fuel.ema = null; fuel.lph = null; fuel.last = 0; fuel.src = ''; bDisp = null; peakBoost = null; state.tpsMin = Infinity;
   renderAllTiles(); renderBoost(true);
 }
 
@@ -1025,6 +1056,7 @@ async function startSession() {
   renderAllTiles();
   renderBoost(true);
   acquireWake();
+  recStart();
   pollLoop(t);
 }
 async function initElm(t) {
@@ -1115,12 +1147,19 @@ async function pollLoop(t) {
       if (ext.length && i % 10 === 0) await queryExt(t, ext[(i / 10) % ext.length]);
       i++;
       updateFuel();
+      recTick();
       if (state.errStreak > 12) {
-        if (state.mode !== 'waiting') { setMode('waiting', 'No ECU response'); log('warn', 'ECU stopped answering (ignition off?)'); }
+        if (state.mode !== 'waiting') {
+          setMode('waiting', 'No ECU response'); log('warn', 'ECU stopped answering (ignition off?)');
+          rec.waitSince = Date.now(); recFlush();
+        }
         await sleep(800);
       } else if (state.mode === 'waiting') {
         setMode(t.kind === 'demo' ? 'demo' : 'live');
         log('info', 'ECU answering again');
+        // Ignition was off for a while: treat it as a new trip.
+        if (rec.waitSince && Date.now() - rec.waitSince > 5 * 60e3) { await recStop(); recStart(); }
+        rec.waitSince = 0;
       }
       if (!state.fast.length && !state.slow.length) await sleep(500);
     }
@@ -1137,6 +1176,7 @@ async function stopSession() {
   if (state.loopDone) await Promise.race([state.loopDone, sleep(2500)]);
   state.t = null;
   if (t) await t.close();
+  await recStop();
   state.supported = new Set(); state.adapter = ''; state.protocol = '';
   releaseWake();
   resetValues();
@@ -1147,6 +1187,7 @@ async function stopSession() {
 function handleDrop() {
   state.polling = false;
   state.t = null;
+  recStop();
   releaseWake();
   resetValues();
   setMode('off');
@@ -1206,6 +1247,7 @@ async function readDtcs() {
     stored.forEach(c => add(c, 'stored'));
     pending.forEach(c => add(c, 'pending'));
     log('info', `DTCs stored: ${stored.join(' ') || 'none'} · pending: ${pending.join(' ') || 'none'}`);
+    if (rec.trip) { rec.trip.dtcs = { stored, pending, at: Date.now() }; recFlush(); }
   } finally { updateButtons(); }
 }
 async function clearDtcs() {
@@ -1219,11 +1261,240 @@ async function clearDtcs() {
   });
   if (!ok || state.t !== t) return;
   const L = cleanLines(await t.send('04', { timeout: 6000 }));
-  if (L.some(l => l.startsWith('44'))) { toast('Fault codes cleared'); log('info', 'Mode 04: codes cleared'); }
+  if (L.some(l => l.startsWith('44'))) {
+    toast('Fault codes cleared'); log('info', 'Mode 04: codes cleared');
+    if (rec.trip) rec.trip.clearedAt = Date.now();
+  }
   else if (L.some(l => l.startsWith('7F04'))) { toast('ECU refused: switch engine off, ignition on'); log('warn', 'Mode 04 rejected: ' + L.join(' ')); }
   else { toast('Clear not confirmed: ' + (L.join(' ') || 'no reply')); log('warn', 'Mode 04 reply: ' + (L.join(' ') || 'none')); }
   await readDtcs();
 }
+
+/* =========================================================================
+   Trip recording (IndexedDB, on this device only)
+   ========================================================================= */
+// Recorded value → decimals kept.
+const REC_KEYS = { rpm: 0, speed: 0, map: 0, maf: 2, throttle: 1, load: 1, coolant: 0, iat: 0,
+  stft: 1, ltft: 1, volts: 2, fuel: 1, baro: 0 };
+const CSV_COLS = [...Object.keys(REC_KEYS), 'boost', 'lph', 'l100'];
+const CSV_HEAD = ['rpm', 'speed_kmh', 'map_kpa', 'maf_gs', 'throttle_pct', 'load_pct', 'coolant_c', 'intake_c',
+  'stft_pct', 'ltft_pct', 'battery_v', 'fuel_pct', 'baro_kpa', 'boost_bar', 'fuel_lph', 'fuel_l100km'];
+const rnd = (v, d) => { const m = 10 ** d; return Math.round(v * m) / m; };
+const maxN = (a, b) => a == null ? b : Math.max(a, b);
+const minN = (a, b) => a == null ? b : Math.min(a, b);
+
+const db = {
+  h: null,
+  open() {
+    if (!this.h) this.h = new Promise((res, rej) => {
+      const r = indexedDB.open('car-dash', 1);
+      r.onupgradeneeded = () => {
+        const d = r.result;
+        d.createObjectStore('trips', { keyPath: 'id' });
+        d.createObjectStore('samples', { autoIncrement: true }).createIndex('trip', 'trip');
+      };
+      r.onsuccess = () => res(r.result);
+      r.onerror = () => rej(r.error);
+    });
+    return this.h;
+  },
+  // Runs fn inside one transaction; resolves (with fn's return value) once it commits.
+  async run(stores, mode, fn) {
+    const d = await this.open();
+    return new Promise((res, rej) => {
+      const t = d.transaction(stores, mode);
+      let out;
+      t.oncomplete = () => res(out);
+      t.onerror = t.onabort = () => rej(t.error);
+      out = fn(t);
+    });
+  },
+  async get(store, fn) { const r = await this.run([store], 'readonly', t => fn(t.objectStore(store))); return r.result; },
+};
+
+const rec = { trip: null, buf: [], lastSample: 0, lastFlush: 0, waitSince: 0 };
+let flushing = Promise.resolve();
+
+function recStart() {
+  if (rec.trip || !state.t) return;
+  const p = P();
+  rec.trip = {
+    id: Date.now(), profile: p.id, car: `${p.name} ${p.sub}`, demo: state.t.kind === 'demo',
+    start: Date.now(), end: Date.now(), adapter: state.adapter, protocol: state.protocol,
+    samples: 0, distKm: 0, fuelL: 0, fuelSrc: '', maxSpeed: null, maxRpm: null, peakBoost: null, minMap: null,
+    maxCoolant: null, maxIat: null, minVolts: null, maxVolts: null, dtcs: null,
+  };
+  rec.buf = []; rec.lastSample = 0; rec.lastFlush = Date.now(); rec.waitSince = 0;
+  $('#recDot').hidden = false;
+  log('info', 'Recording trip');
+  if (navigator.storage && navigator.storage.persist) {
+    navigator.storage.persist().then(ok => {
+      if (!ok) log('warn', 'Persistent storage not granted: the browser could clear trips if the phone runs very low on space');
+    });
+  }
+  recFlush();
+}
+function recTick() {
+  const tr = rec.trip;
+  if (!tr || state.mode === 'waiting') return;
+  const now = Date.now();
+  if (now - rec.lastSample < 1000) return;
+  rec.lastSample = now;
+  const s = { trip: tr.id, t: now };
+  for (const k in REC_KEYS) if (V[k] != null && isFinite(V[k])) s[k] = rnd(V[k], REC_KEYS[k]);
+  if (V.map != null) s.boost = rnd((V.map - baro()) / 100, 2);
+  if (fuel.lph != null) {
+    s.lph = rnd(fuel.lph, 2);
+    if ((V.speed || 0) >= 5) s.l100 = rnd(Math.min(99.9, fuel.lph / V.speed * 100), 1);
+  }
+  rec.buf.push(s);
+  tr.samples++; tr.end = now; tr.fuelSrc = fuel.src;
+  if (s.speed != null) tr.maxSpeed = maxN(tr.maxSpeed, s.speed);
+  if (s.rpm != null) tr.maxRpm = maxN(tr.maxRpm, s.rpm);
+  if (s.boost != null) tr.peakBoost = maxN(tr.peakBoost, s.boost);
+  if (s.map != null) tr.minMap = minN(tr.minMap, s.map);
+  if (s.coolant != null) tr.maxCoolant = maxN(tr.maxCoolant, s.coolant);
+  if (s.iat != null) tr.maxIat = maxN(tr.maxIat, s.iat);
+  if (s.volts != null) { tr.minVolts = minN(tr.minVolts, s.volts); tr.maxVolts = maxN(tr.maxVolts, s.volts); }
+  if (now - rec.lastFlush > 10000) recFlush();
+}
+// Writes buffered samples and the trip summary in one transaction (every ~10 s, and on stop/hide).
+function recFlush() {
+  const tr = rec.trip;
+  if (!tr) return flushing;
+  const items = rec.buf.splice(0);
+  const snap = { ...tr };
+  rec.lastFlush = Date.now();
+  flushing = flushing
+    .then(() => db.run(['trips', 'samples'], 'readwrite', t => {
+      const s = t.objectStore('samples');
+      for (const i of items) s.add(i);
+      t.objectStore('trips').put(snap);
+    }))
+    .then(() => renderTrips())
+    .catch(e => log('err', 'Saving trip failed: ' + e.message));
+  return flushing;
+}
+async function recStop() {
+  const tr = rec.trip;
+  if (!tr) return;
+  tr.end = Date.now();
+  await recFlush();
+  rec.trip = null;
+  $('#recDot').hidden = true;
+  if (tr.samples < 5) { await deleteTrip(tr.id); log('info', 'Trip under 5 s, not kept'); }
+  else log('info', `Trip saved: ${tr.distKm.toFixed(1)} km, ${tr.samples} samples`);
+  renderTrips();
+}
+async function deleteTrip(id) {
+  await db.run(['trips', 'samples'], 'readwrite', t => {
+    t.objectStore('trips').delete(id);
+    const store = t.objectStore('samples');
+    const c = store.index('trip').openKeyCursor(IDBKeyRange.only(id));
+    c.onsuccess = () => { const cur = c.result; if (cur) { store.delete(cur.primaryKey); cur.continue(); } };
+  });
+}
+const pad2 = n => String(n).padStart(2, '0');
+const localStamp = ms => { const d = new Date(ms); return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`; };
+const fileStamp = ms => localStamp(ms).replace(/[: ]/g, '').replace(/^(\d{4})-(\d\d)-(\d\d)/, '$1-$2-$3_').slice(0, 15);
+function fmtDur(ms) {
+  const m = Math.round(ms / 60000);
+  return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${pad2(m % 60)}`;
+}
+function downloadText(name, text) {
+  const url = URL.createObjectURL(new Blob([text], { type: 'text/csv' }));
+  const a = document.createElement('a');
+  a.href = url; a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+const samplesOf = id => db.get('samples', s => s.index('trip').getAll(IDBKeyRange.only(id)));
+const csvRow = (tr, x) => [localStamp(x.t), Math.round((x.t - tr.start) / 1000), ...CSV_COLS.map(k => x[k] != null ? x[k] : '')].join(',');
+async function exportTrip(tr) {
+  if (rec.trip && rec.trip.id === tr.id) await recFlush();
+  const rows = await samplesOf(tr.id);
+  const lines = ['time,elapsed_s,' + CSV_HEAD.join(','), ...rows.map(x => csvRow(tr, x))];
+  downloadText(`car-dash_${tr.profile}_${fileStamp(tr.start)}.csv`, lines.join('\n'));
+  toast(`Exported ${rows.length} rows`);
+}
+async function exportAll() {
+  if (rec.trip) await recFlush();
+  const trips = (await db.get('trips', s => s.getAll())).sort((a, b) => a.start - b.start);
+  if (!trips.length) { toast('No trips to export'); return; }
+  const lines = ['trip_start,car,demo,time,elapsed_s,' + CSV_HEAD.join(',')];
+  let n = 0;
+  for (const tr of trips) {
+    const pre = `${localStamp(tr.start)},${tr.profile},${tr.demo ? 1 : 0},`;
+    for (const x of await samplesOf(tr.id)) { lines.push(pre + csvRow(tr, x)); n++; }
+  }
+  downloadText(`car-dash_all_${fileStamp(Date.now())}.csv`, lines.join('\n'));
+  toast(`Exported ${trips.length} trips, ${n} rows`);
+}
+
+let tripsCache = [];
+async function renderTrips() {
+  const list = $('#tripList');
+  let trips;
+  try { trips = await db.get('trips', s => s.getAll()); }
+  catch (e) { list.innerHTML = `<p class="muted">Trip storage unavailable (${e.message}).</p>`; return; }
+  trips.sort((a, b) => b.start - a.start);
+  tripsCache = trips;
+  const real = trips.filter(t => !t.demo);
+  $('#tripTotals').textContent = real.length
+    ? `${real.length} trip${real.length > 1 ? 's' : ''} · ${real.reduce((a, t) => a + t.distKm, 0).toFixed(0)} km` : '';
+  $('#btnExportAll').disabled = $('#btnDeleteAll').disabled = !trips.length;
+  if (!trips.length) {
+    list.innerHTML = '<p class="muted">No trips yet. A trip records automatically whenever the car is connected.</p>';
+  } else {
+    list.innerHTML = '';
+    for (const tr of trips) {
+      const live = !!(rec.trip && rec.trip.id === tr.id);
+      const turbo = PROFILES[tr.profile] ? PROFILES[tr.profile].turbo : false;
+      const d = new Date(tr.start);
+      const avg = tr.distKm > 0.2 ? (tr.fuelL / tr.distKm * 100).toFixed(1) : '—';
+      const stats = [
+        `<span><b>${tr.distKm.toFixed(1)}</b> km</span>`,
+        `<span><b>${fmtDur(tr.end - tr.start)}</b></span>`,
+        `<span>avg <b>${avg}</b> L/100km</span>`,
+        `<span><b>${tr.fuelL.toFixed(2)}</b> L</span>`,
+        tr.maxSpeed != null ? `<span>max <b>${tr.maxSpeed}</b> km/h</span>` : '',
+        tr.maxRpm != null ? `<span>max <b>${tr.maxRpm}</b> rpm</span>` : '',
+        turbo && tr.peakBoost != null ? `<span>peak <b>${signed(tr.peakBoost, 2)}</b> bar</span>` : '',
+        tr.maxCoolant != null ? `<span>coolant max <b>${tr.maxCoolant}</b> °C</span>` : '',
+        tr.minVolts != null ? `<span>battery <b>${tr.minVolts.toFixed(1)}–${tr.maxVolts.toFixed(1)}</b> V</span>` : '',
+        tr.dtcs ? `<span>codes <b>${[...tr.dtcs.stored, ...tr.dtcs.pending].join(' ') || 'none'}</b></span>` : '',
+      ].join('');
+      const el = document.createElement('div');
+      el.className = 'trip';
+      el.innerHTML = `<div class="th"><span class="tt">${d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })},
+          ${d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}${tr.demo ? '<span class="tag">demo</span>' : ''}${live ? '<span class="tag live">recording</span>' : ''}</span>
+          <span class="tm">${PROFILES[tr.profile] ? PROFILES[tr.profile].name : tr.car}</span></div>
+        <div class="ts">${stats}</div>
+        <div class="ta"><button class="btn small" data-a="csv">CSV · ${tr.samples}</button>${live ? '' : '<button class="btn small danger" data-a="del">Delete</button>'}</div>`;
+      el.querySelector('[data-a="csv"]').onclick = () => exportTrip(tr).catch(e => toast('Export failed: ' + e.message));
+      const del = el.querySelector('[data-a="del"]');
+      if (del) del.onclick = async () => {
+        if (!await confirmModal({ title: 'Delete this trip?', body: `<p>${tr.distKm.toFixed(1)} km on ${d.toLocaleString()} and all ${tr.samples} readings. This can't be undone; export it first if you want a copy.</p>`, ok: 'Delete', danger: true })) return;
+        await deleteTrip(tr.id); renderTrips(); toast('Trip deleted');
+      };
+      list.appendChild(el);
+    }
+  }
+  if (navigator.storage && navigator.storage.estimate) {
+    navigator.storage.estimate().then(e => { $('#storeInfo').textContent = `${(e.usage / 1048576).toFixed(1)} MB used`; });
+  }
+}
+$('#btnExportAll').onclick = () => exportAll().catch(e => toast('Export failed: ' + e.message));
+$('#btnDeleteAll').onclick = async () => {
+  const del = tripsCache.filter(t => !(rec.trip && rec.trip.id === t.id));
+  if (!del.length) { toast('Nothing to delete while recording'); return; }
+  if (!await confirmModal({ title: `Delete ${del.length} trip${del.length > 1 ? 's' : ''}?`, body: `<p>All saved trips and their readings will be erased from this phone${rec.trip ? ' (the trip being recorded now is kept)' : ''}. This can't be undone; use Export all first if you want a copy.</p>`, ok: 'Delete all', danger: true })) return;
+  for (const t of del) await deleteTrip(t.id);
+  renderTrips(); toast('Trips deleted');
+};
+// Save whatever is buffered when the page is hidden or closed.
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') recFlush(); });
+addEventListener('pagehide', () => recFlush());
 
 /* =========================================================================
    Screen wake lock
@@ -1284,6 +1555,7 @@ buildTiles();
 setupBoost();
 renderAllTiles();
 setMode('off');
+renderTrips();
 requestAnimationFrame(frame);
 log('info', `OBD Cockpit ready · profile ${P().name} ${P().sub}`);
 if (!navigator.bluetooth) {
